@@ -12,3 +12,7 @@ venv/
 README.html
 README_files/
 plots/
+
+# Claude Code
+.claude/*
+!.claude/plans/
