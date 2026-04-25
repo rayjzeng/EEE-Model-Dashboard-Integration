@@ -428,3 +428,138 @@ The export script (`export_to_db.py`) lives in the **model pipeline repo**, not 
 2. **Frontend**: Load `/view?scenario=reduce_ahs&state=TX` → see 2×4 SEM grid + 1×3 CDC row with baseline/intervention bands and observed dots
 3. **Mobile**: Same page on phone → charts stack single-column, dropdowns full-width
 4. **Concurrency**: `ab -n 100 -c 20 /api/results/reduce_ahs/TX` → all 200 OK, p99 < 200ms
+
+---
+
+## Implementation Phases
+
+### Architecture Decision: FastAPI + Postgres vs. Static JSON
+
+All data is precomputed and pre-aggregated (~4KB per scenario+state response, ~45MB total for 100 scenarios × 50 states). Two viable approaches:
+
+| | FastAPI + Postgres (plan as designed) | Static JSON via Next.js |
+|---|---|---|
+| Stack | FastAPI + Postgres + Next.js | Next.js only |
+| Hosting | Railway ($5-55/mo) + Vercel | Vercel ($0) |
+| Data update | `export_to_db.py` → DB (no redeploy) | `export_json.py` → git push (auto-redeploy) |
+| Complexity | 3 tiers, DB migrations, CORS | 1 tier, JSON files in repo |
+| Scalability | Better if data grows or queries get dynamic | Fine for <100 users, static scenarios |
+
+**Recommendation:** Start with static JSON. It gets to a working demo faster and can be upgraded to the DB approach later if needed — the API response shape is identical, so the frontend doesn't change.
+
+The phases below assume static JSON. Notes in [brackets] indicate what changes for the Postgres approach.
+
+---
+
+### Phase 1: Export Script + Seed Data (this repo)
+
+Generate real data from the pipeline in the JSON shape the frontend will consume. One scenario (baseline + `reduce_ahs`) for a handful of states.
+
+- [ ] Write `export_json.py` in this repo that:
+  - Runs baseline + intervention via `runner.run_prediction()` (or loads saved pickles)
+  - Stacks MC samples and computes quantiles (q025, q50, q975)
+  - Extracts observed data from `StandardizedBundle.build_units()`
+  - Writes JSON files matching the API response contract
+- [ ] Define output file structure:
+  ```
+  data/
+  ├── scenarios.json          # scenario list
+  ├── states.json             # state list
+  ├── metadata.json           # variable names, year ranges
+  └── results/
+      ├── baseline/
+      │   ├── NY.json          # full response for baseline + NY
+      │   └── ...
+      └── reduce_ahs/
+          ├── NY.json
+          └── ...
+  ```
+- [ ] Run export for 1 scenario (`reduce_ahs`) + baseline, 2-3 states (e.g. `NY CA TX`)
+- [ ] Spot-check: compare exported quantiles against `plotting.py` output for same scenario+state to verify correctness
+- [ ] Commit seed data to a `webapp/` directory (or separate repo — decide now)
+
+**Exit criteria:** `data/results/reduce_ahs/NY.json` exists and matches the API response shape from the plan.
+
+[Postgres variant: write `export_to_db.py` instead, set up local Postgres, run migrations from the schema section above.]
+
+---
+
+### Phase 2: Localhost — Backend + Frontend (1 scenario)
+
+Stand up the full webapp locally with the seed data from Phase 1.
+
+#### 2a: Next.js scaffold + API routes
+- [ ] Initialize Next.js app in `webapp/frontend/` (App Router, TypeScript, Tailwind)
+- [ ] Create API routes that read from static JSON files:
+  - `app/api/scenarios/route.ts` → reads `data/scenarios.json`
+  - `app/api/states/route.ts` → reads `data/states.json`
+  - `app/api/results/[scenario]/[state]/route.ts` → reads `data/results/{scenario}/{state}.json`
+  - `app/api/metadata/route.ts` → reads `data/metadata.json`
+- [ ] Verify with curl: `curl http://localhost:3000/api/results/reduce_ahs/NY`
+- [ ] Define TypeScript types for API responses (matching the JSON contract)
+
+[Postgres variant: set up FastAPI in `webapp/backend/` instead, wire up psycopg queries, run on port 8000.]
+
+#### 2b: Chart component
+- [ ] Install Plotly.js (`react-plotly.js` + `plotly.js`)
+- [ ] Build `<UncertaintyChart>` component with props from the plan
+- [ ] Render: baseline band (gray) + intervention band (blue) + observed dots (black) + forecast region shading
+- [ ] Test with hardcoded data first, then wire to API response
+
+#### 2c: Pages
+- [ ] **Selector page** (`/`): scenario dropdown + state dropdown + navigate button
+  - Fetch scenario list and state list from API on mount
+- [ ] **Results page** (`/view?scenario=...&state=...`): fetch results, render charts
+  - SEM section: 2×4 grid of `<UncertaintyChart>` (one per SEM variable)
+  - CDC section: 1×3 row of `<UncertaintyChart>` (diagnosed, incidence, prep_on_count)
+  - Title bar with scenario label + state name
+  - Back button
+- [ ] Verify: select `reduce_ahs` + `NY` → charts render with bands + observed dots + forecast shading
+- [ ] Visually compare against `plotting.py` output for the same scenario+state
+
+**Exit criteria:** Full round-trip works on localhost — select scenario + state, see 11 interactive charts with correct data.
+
+---
+
+### Phase 3: Hosting
+
+Deploy the working localhost app to production.
+
+- [ ] Deploy Next.js to Vercel:
+  - Connect GitHub repo, set root directory to `webapp/frontend/`
+  - Include `data/` directory in the deployment (or set as build-time asset)
+  - Verify: production URL serves the same pages as localhost
+- [ ] Set up custom domain if applicable (e.g. subdomain of stigmascope.com)
+- [ ] Verify mobile layout: charts stack single-column, dropdowns full-width
+- [ ] Share URL with one stakeholder for initial feedback
+
+[Postgres variant: also deploy FastAPI to Railway, add Postgres addon, run `export_to_db.py` against Railway DB URL, set `NEXT_PUBLIC_API_URL` env var on Vercel.]
+
+**Exit criteria:** Public URL works end-to-end with 1 scenario, mobile-friendly.
+
+---
+
+### Phase 4: Additional Scenarios + Polish
+
+Expand from 1 scenario to full coverage and refine based on feedback.
+
+#### 4a: Full scenario coverage
+- [ ] Define all scenario combinations (state codes × relationship codes) in a config
+- [ ] Run `export_json.py` for all scenarios × all states
+- [ ] Commit updated `data/` directory, push to trigger Vercel redeploy
+- [ ] Verify: all scenarios appear in dropdown, all state+scenario pairs load
+
+#### 4b: UI polish
+- [ ] Human-readable labels for SEM variables (e.g. `stigma_ahs` → "Anticipated Healthcare Stigma")
+- [ ] Human-readable labels for CDC variables (e.g. `diagnosed` → "HIV Diagnoses")
+- [ ] Chart axis formatting (proportion for SEM, comma-separated counts for CDC)
+- [ ] Loading states and error handling (scenario not found, state not found)
+- [ ] Responsive breakpoints: verify tablet (2-col) and mobile (1-col)
+
+#### 4c: Stretch features (as needed)
+- [ ] Additional quantile bands (q05/q95 or q10/q90) for narrower/wider uncertainty
+- [ ] Scenario comparison: select two interventions and overlay on same charts
+- [ ] Download chart as PNG / download data as CSV
+- [ ] URL sharing: deep links to specific scenario+state views
+
+**Exit criteria:** All planned scenarios deployed, stakeholder feedback addressed, ready for broader use.
