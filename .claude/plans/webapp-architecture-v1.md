@@ -478,7 +478,16 @@ Generate real data from the pipeline in the JSON shape the frontend will consume
 - [ ] Spot-check: compare exported quantiles against `plotting.py` output for same scenario+state to verify correctness
 - [ ] Commit seed data to a `webapp/` directory (or separate repo — decide now)
 
-**Exit criteria:** `data/results/reduce_ahs/NY.json` exists and matches the API response shape from the plan.
+#### Phase 1 Testing
+- [ ] **Unit tests** (`tests/test_export_json.py`):
+  - Quantile computation: synthetic (n_samples, m, T) array → verify q025/q50/q975 match `np.quantile` directly
+  - SEM year axis reconstruction: verify `extend_years(sem_pred_years, trajectory_len)` matches trajectory length
+  - JSON shape validation: exported JSON matches the API response contract (all required keys present, arrays correct length)
+  - Observed data extraction: verify observed years/values match Unit fields
+  - CDC variable name mapping: raw CDC names map correctly to CDCOutput field names
+- [ ] **Integration test**: run export for 1 state with low n_samples (e.g. 10), verify full round-trip produces valid JSON
+
+**Exit criteria:** `data/results/reduce_ahs/NY.json` exists and matches the API response shape from the plan. All tests pass.
 
 [Postgres variant: write `export_to_db.py` instead, set up local Postgres, run migrations from the schema section above.]
 
@@ -517,7 +526,18 @@ Stand up the full webapp locally with the seed data from Phase 1.
 - [ ] Verify: select `reduce_ahs` + `NY` → charts render with bands + observed dots + forecast shading
 - [ ] Visually compare against `plotting.py` output for the same scenario+state
 
-**Exit criteria:** Full round-trip works on localhost — select scenario + state, see 11 interactive charts with correct data.
+#### Phase 2 Testing
+- [ ] **Unit tests** (Vitest or Jest):
+  - API route handlers: mock JSON files, verify response shape and status codes
+  - API client (`lib/api.ts`): mock fetch, verify correct URL construction and response parsing
+  - TypeScript types: compile-time check that API response types match the JSON contract
+- [ ] **Component tests** (React Testing Library):
+  - `<UncertaintyChart>`: renders with valid props, handles missing observed data gracefully
+  - `<ScenarioSelector>` / `<StateSelector>`: renders options from API data, fires selection events
+- [ ] **Integration test**: dev server + curl all API routes, verify 200 responses with correct shapes
+- [ ] **Visual regression**: screenshot comparison of charts against `plotting.py` output (manual for now)
+
+**Exit criteria:** Full round-trip works on localhost — select scenario + state, see 11 interactive charts with correct data. All tests pass.
 
 ---
 
@@ -535,7 +555,12 @@ Deploy the working localhost app to production.
 
 [Postgres variant: also deploy FastAPI to Railway, add Postgres addon, run `export_to_db.py` against Railway DB URL, set `NEXT_PUBLIC_API_URL` env var on Vercel.]
 
-**Exit criteria:** Public URL works end-to-end with 1 scenario, mobile-friendly.
+#### Phase 3 Testing
+- [ ] **Smoke test**: production URL returns 200 for all API routes and pages
+- [ ] **Cross-browser**: verify charts render in Chrome, Safari, Firefox (manual)
+- [ ] **Mobile**: verify responsive layout on real device or DevTools emulation
+
+**Exit criteria:** Public URL works end-to-end with 1 scenario, mobile-friendly. Smoke tests pass.
 
 ---
 
@@ -562,4 +587,9 @@ Expand from 1 scenario to full coverage and refine based on feedback.
 - [ ] Download chart as PNG / download data as CSV
 - [ ] URL sharing: deep links to specific scenario+state views
 
-**Exit criteria:** All planned scenarios deployed, stakeholder feedback addressed, ready for broader use.
+#### Phase 4 Testing
+- [ ] **Regression**: run full export for all scenarios, diff JSON output against previous export to catch unintended changes
+- [ ] **End-to-end**: Playwright or Cypress test that loads selector → picks scenario+state → verifies charts render with data
+- [ ] **Accessibility**: verify keyboard navigation, screen reader labels on charts, sufficient color contrast
+
+**Exit criteria:** All planned scenarios deployed, stakeholder feedback addressed, ready for broader use. E2E tests pass.

@@ -13,6 +13,9 @@ README.html
 README_files/
 plots/
 
+# Test/build caches
+.pytest_cache/
+
 # Claude Code
 .claude/*
 !.claude/plans/

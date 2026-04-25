@@ -1,0 +1,24 @@
+{
+  "scenarios": [
+    {
+      "id": "reduce_ahs",
+      "label": "Reduce Anticipated Healthcare Stigma",
+      "description": "Reduce anticipated healthcare stigma by 1 logit unit",
+      "state_interventions": [
+        "reduce_ahs"
+      ],
+      "relationship_interventions": []
+    },
+    {
+      "id": "reduce_ahs_weaken_hivtest",
+      "label": "Reduce AHS + Weaken Stigma\u2192Testing Link",
+      "description": "Reduce AHS by 1 logit unit and weaken the stigma-to-HIV-testing relationship",
+      "state_interventions": [
+        "reduce_ahs"
+      ],
+      "relationship_interventions": [
+        "weaken_stigma_to_hivtest"
+      ]
+    }
+  ]
+}

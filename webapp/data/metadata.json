@@ -1,0 +1,97 @@
+{
+  "sem_variables": [
+    "stigma_ahs",
+    "stigma_gss",
+    "stigma_family",
+    "out_gid",
+    "seehcp",
+    "risk_behavior",
+    "prep_used",
+    "hivtest12"
+  ],
+  "sem_labels": {
+    "stigma_ahs": "Anticipated Healthcare Stigma",
+    "stigma_gss": "General Social Stigma",
+    "stigma_family": "Family Stigma",
+    "out_gid": "Outness / Gender Identity Disclosure",
+    "seehcp": "Seen Healthcare Provider",
+    "risk_behavior": "Risk Behavior",
+    "prep_used": "PrEP Use",
+    "hivtest12": "HIV Testing (Past 12 Months)"
+  },
+  "cdc_variables": [
+    "diagnosed",
+    "incidence",
+    "prep_on_count"
+  ],
+  "cdc_labels": {
+    "diagnosed": "HIV Diagnoses",
+    "incidence": "HIV Incidence",
+    "prep_on_count": "PrEP Uptake"
+  },
+  "cdc_year_range": [
+    2017,
+    2036
+  ],
+  "sem_year_range": [
+    2018,
+    2036
+  ],
+  "n_samples": 500,
+  "interventions": {
+    "state": {
+      "reduce_gss": {
+        "label": "Reduce general social stigma",
+        "variable": "stigma_gss",
+        "delta": -1.0
+      },
+      "reduce_family_stigma": {
+        "label": "reduce_family_stigma",
+        "variable": "stigma_family",
+        "delta": -1.0
+      },
+      "reduce_ahs": {
+        "label": "reduce_ahs",
+        "variable": "stigma_ahs",
+        "delta": -1.0
+      },
+      "increase_seehcp": {
+        "label": "increase_seehcp",
+        "variable": "seehcp",
+        "delta": 0.3
+      },
+      "reduce_risk": {
+        "label": "reduce_risk",
+        "variable": "risk_behavior",
+        "delta": -0.5
+      }
+    },
+    "relationship": {
+      "weaken_stigma_to_care": {
+        "from": "stigma_ahs",
+        "to": "seehcp",
+        "delta": -1.5
+      },
+      "weaken_stigma_to_prep": {
+        "from": "stigma_ahs",
+        "to": "prep_used",
+        "delta": -0.5
+      },
+      "strengthen_care_feedback": {
+        "from": "seehcp",
+        "to": "stigma_ahs",
+        "delta": -0.2
+      },
+      "strengthen_prep_feedback": {
+        "from": "prep_used",
+        "to": "stigma_ahs",
+        "delta": -0.2
+      },
+      "weaken_stigma_to_hivtest": {
+        "from": "stigma_ahs",
+        "to": "hivtest12",
+        "delta": -0.5
+      }
+    }
+  }
+}
